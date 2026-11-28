@@ -18,6 +18,9 @@ export const metadata: Metadata = {
   title: "AirAware AI — Breathe smarter. Live better.",
   description:
     "Urban air quality intelligence for navigating winter smog with live Open-Meteo CAMS forecasts, outdoor action windows, indoor air coaching, and grounded Gemini AI guidance.",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
 export default function RootLayout({
