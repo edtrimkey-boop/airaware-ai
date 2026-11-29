@@ -4,18 +4,18 @@
 
 ## Features
 
-1. **Live Air Quality Dashboard**: Current AQI with explicit scale labeling (`US AQI` 0–500 or `European AQI` 0–100+), health interpretation, sensitive-group guidance, and individual cards for PM₂.₅, PM₁₀, NO₂, O₃, and CO benchmarked against WHO guidelines.
-2. **24-Hour & 5-Day Forecast**: Interactive Recharts hourly trajectory (toggleable between active AQI scale and PM₂.₅) plus a 5-day daily outlook.
-3. **Daily Air Action Planner**: Identifies the cleanest 2-hour daytime outdoor window and peak smog hour from actual forecast data, paired with low-emission transport and routine tips.
-4. **Indoor Air Coach**: Context-sensitive recommendations for ventilation timing, HEPA/MERV-13 filtration, dust control, and cooking-smoke reduction tailored to household fuel and sensitivity context.
-5. **Grounded Gemini AI Assistant**: Server-side `@google/genai` (`gemini-3.8-flash`) conversational assistant grounded strictly in the selected location's live Open-Meteo readings and forecast—never inventing numbers, never claiming to measure air directly, and including a clear medical/emergency disclaimer.
-6. **Explain the Impact**: Plain-language explanation of winter temperature inversions, each major pollutant, and community-level actions.
+1. **Live Air Quality Overview (`/`)**: Current AQI with explicit scale labeling (`US AQI` 0–500 or `European AQI` 0–100+), live scale spectrum gauge, surface weather dispersion context (temperature, wind speed, humidity), health & sensitive-group interpretation, and interactive cards for all 6 pollutants (**PM₂.₅, PM₁₀, NO₂, SO₂, O₃, CO**) benchmarked against WHO guidelines.
+2. **24-Hour & 5-Day Forecast (`/forecast`)**: Interactive Recharts hourly trajectory (toggleable between active AQI scale and PM₂.₅ with threshold reference lines) plus a 5-day daily range outlook.
+3. **Daily Air Action Planner (`/planner`)**: Identifies the cleanest 2-hour daytime outdoor window and peak smog hour from actual forecast data, paired with low-emission transport and routine tips.
+4. **Indoor Air Coach (`/indoor`)**: Context-sensitive recommendations for ventilation timing, HEPA/MERV-13 filtration, dust control, and cooking-smoke reduction tailored to household fuel and sensitivity context (persisted locally).
+5. **Floating Grounded Gemini AI Assistant**: Persistent bottom-right floating copilot using `@google/genai` (`gemini-3.8-flash` with automatic fallback to `gemini-3.1-flash-lite` and `gemini-3-flash-preview`), grounded strictly in the selected location's live Open-Meteo readings, weather, and forecast—never inventing numbers, never claiming to measure air directly, and including a clear medical/emergency disclaimer.
+6. **Science & Community Impact (`/impact`)**: Plain-language explanation of winter temperature inversions, active AQI scale tiers, all 6 pollutants, and community-level actions.
 
 ## Tech Stack
 
-- **Framework:** Next.js App Router, TypeScript, Tailwind CSS
-- **AI SDK & Model:** Official `@google/genai` JavaScript SDK using `gemini-3.8-flash` (free-tier eligible Flash model) via server-side API route
-- **Air Quality & Geocoding:** Open-Meteo Air Quality API & Open-Meteo Geocoding API (plus optional browser geolocation)
+- **Framework:** Next.js App Router (multi-page shell), TypeScript, Tailwind CSS
+- **AI SDK & Model:** Official `@google/genai` JavaScript SDK using free-tier eligible Flash models (`gemini-3.8-flash` with resilient fallback) via server-side API route
+- **Air Quality, Weather & Geocoding:** Open-Meteo Air Quality API, Open-Meteo Weather API & Open-Meteo Geocoding API (plus optional browser geolocation)
 - **Charts & Icons:** Recharts, Lucide React
 - **Validation & Testing:** Zod, Node.js native test runner (`node:test`)
 
@@ -63,7 +63,7 @@ npm run build
 ## API Sources, Attribution & Limitations
 
 - **Air Quality Forecast:** [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api), incorporating data from the **Copernicus Atmosphere Monitoring Service (CAMS)** under **CC BY 4.0**.
-- **Location Search:** [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api).
+- **Weather Context & Location Search:** [Open-Meteo Weather API](https://open-meteo.com/en/docs) and [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api).
 - **Model Resolution & Limitations:**
   - CAMS European domain covers Europe at ~0.1° (~11 km) hourly resolution.
   - CAMS Global domain covers the rest of the world at ~0.4° (~45 km) 3-hourly resolution interpolated to hourly.
