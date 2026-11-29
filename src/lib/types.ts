@@ -97,4 +97,5 @@ export interface AssistantRequestPayload {
   location: GeoLocation;
   summary: AirQualitySummary;
   history?: AssistantMessage[];
+  stream?: boolean;
 }

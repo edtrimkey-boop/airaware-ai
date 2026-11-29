@@ -104,4 +104,5 @@ export const assistantRequestSchema = z.object({
     )
     .max(8)
     .optional(),
+  stream: z.boolean().optional(),
 });

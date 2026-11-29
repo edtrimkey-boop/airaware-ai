@@ -171,24 +171,71 @@ export function GeminiAssistant({
           location,
           summary,
           history: messages.slice(-6),
+          stream: true,
         }),
       });
 
-      const data = (await res.json()) as {
-        answer?: string;
-        model?: string;
-        error?: string;
-      };
+      const contentType = res.headers.get("content-type") ?? "";
 
-      if (!res.ok || !data.answer) {
-        setError(data.error ?? "Assistant request failed.");
+      if (res.ok && contentType.includes("application/x-ndjson") && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+
+          for (const line of lines) {
+            const cleaned = line.trim();
+            if (!cleaned) continue;
+            const event = JSON.parse(cleaned) as
+              | { type: "delta"; text: string }
+              | { type: "done"; model: string }
+              | { type: "error"; error: string };
+
+            if (event.type === "delta") {
+              const deltaText = event.text;
+              setMessages((prev) => {
+                const last = prev[prev.length - 1];
+                if (last?.role === "assistant") {
+                  const copy = [...prev];
+                  copy[copy.length - 1] = {
+                    role: "assistant",
+                    content: last.content + deltaText,
+                  };
+                  return copy;
+                }
+                return [...prev, { role: "assistant", content: deltaText }];
+              });
+            } else if (event.type === "done") {
+              setServerConfigured(true);
+              setActiveModel(event.model);
+            } else if (event.type === "error") {
+              setError(event.error);
+            }
+          }
+        }
       } else {
-        setServerConfigured(true);
-        setActiveModel(data.model ?? null);
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: data.answer! },
-        ]);
+        const data = (await res.json()) as {
+          answer?: string;
+          model?: string;
+          error?: string;
+        };
+
+        if (!res.ok || !data.answer) {
+          setError(data.error ?? "Assistant request failed.");
+        } else {
+          setServerConfigured(true);
+          setActiveModel(data.model ?? null);
+          setMessages((prev) => [
+            ...prev,
+            { role: "assistant", content: data.answer! },
+          ]);
+        }
       }
     } catch {
       setError("Network error while contacting AirAware Assistant.");
@@ -350,7 +397,7 @@ export function GeminiAssistant({
               ))
             )}
 
-            {loading && (
+            {loading && messages[messages.length - 1]?.role === "user" && (
               <div className="flex items-center gap-2 px-1 text-xs text-slate-500">
                 <Loader2
                   className="h-3.5 w-3.5 animate-spin text-cyan-700"
