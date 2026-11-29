@@ -9,5 +9,10 @@
     "outDir": ".test-dist",
     "rootDir": "src"
   },
-  "include": ["src/lib/**/*.ts", "src/tests/**/*.test.ts"]
+  "include": [
+    "next-env.d.ts",
+    "src/lib/**/*.ts",
+    "src/app/api/**/*.ts",
+    "src/tests/**/*.test.ts"
+  ]
 }

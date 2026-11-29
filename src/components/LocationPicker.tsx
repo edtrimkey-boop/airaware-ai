@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { PRESET_LOCATIONS } from "@/lib/presets";
+import { useCitySearch } from "@/lib/use-city-search";
 import type { GeoLocation } from "@/lib/types";
 
 interface LocationPickerProps {
@@ -18,21 +19,31 @@ interface LocationPickerProps {
   onSelectLocation: (loc: GeoLocation) => void;
 }
 
+/**
+ * Keyboard-accessible location switcher supporting city search, presets, and geolocation.
+ */
 export function LocationPicker({
   location,
   onSelectLocation,
 }: LocationPickerProps) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GeoLocation[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [geolocating, setGeolocating] = useState(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const {
+    query,
+    results,
+    searching,
+    searchError,
+    geolocating,
+    geoError,
+    updateQuery,
+    clearSearch,
+    requestCurrentLocation,
+  } = useCitySearch();
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -47,94 +58,25 @@ export function LocationPicker({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      setSearchError(null);
-      try {
-        const res = await fetch(
-          `/api/geocode?q=${encodeURIComponent(trimmed)}`,
-          { signal: controller.signal }
-        );
-        const data = (await res.json()) as {
-          results?: GeoLocation[];
-          error?: string;
-        };
-        if (!res.ok) {
-          setSearchError(data.error ?? "Location lookup failed.");
-          setResults([]);
-        } else {
-          setResults(data.results ?? []);
-          setActiveIndex(-1);
-        }
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          setSearchError("Unable to search cities right now.");
-          setResults([]);
-        }
-      } finally {
-        setSearching(false);
-      }
-    }, 260);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query]);
-
-  const handleChoose = (loc: GeoLocation) => {
-    onSelectLocation(loc);
-    setQuery("");
-    setResults([]);
-    setSearchError(null);
-    setPopoverOpen(false);
-    setGeoError(null);
-  };
-
-  const handleGeolocate = () => {
-    setGeoError(null);
-    if (!("geolocation" in navigator)) {
-      setGeoError("Browser geolocation is not supported here.");
-      return;
-    }
-    setGeolocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGeolocating(false);
-        handleChoose({
-          name: "Current Location",
-          latitude: Number(pos.coords.latitude.toFixed(4)),
-          longitude: Number(pos.coords.longitude.toFixed(4)),
-          source: "geolocation",
-        });
-      },
-      (err) => {
-        setGeolocating(false);
-        setGeoError(
-          err.code === err.PERMISSION_DENIED
-            ? "Permission denied. Search by city instead."
-            : "Could not read location. Search by city."
-        );
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
-    );
-  };
-
   const displayedList =
     query.trim().length >= 2 ? results : [...PRESET_LOCATIONS];
 
+  const handleChoose = (loc: GeoLocation) => {
+    onSelectLocation(loc);
+    clearSearch();
+    setActiveIndex(-1);
+    setPopoverOpen(false);
+    triggerRef.current?.focus();
+  };
+
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!popoverOpen || displayedList.length === 0) {
-      if (e.key === "Escape") setPopoverOpen(false);
+    if (e.key === "Escape") {
+      setPopoverOpen(false);
+      triggerRef.current?.focus();
       return;
     }
+    if (!popoverOpen || displayedList.length === 0) return;
+
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((prev) => (prev + 1) % displayedList.length);
@@ -146,14 +88,16 @@ export function LocationPicker({
     } else if (e.key === "Enter" && activeIndex >= 0) {
       e.preventDefault();
       handleChoose(displayedList[activeIndex]);
-    } else if (e.key === "Escape") {
-      setPopoverOpen(false);
     }
   };
+
+  const activeDescendantId =
+    activeIndex >= 0 ? `app-city-opt-${activeIndex}` : undefined;
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={popoverOpen}
@@ -163,10 +107,7 @@ export function LocationPicker({
         }}
         className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-xs shadow-2xs transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
       >
-        <MapPin
-          className="h-3.5 w-3.5 shrink-0 text-cyan-700"
-          aria-hidden="true"
-        />
+        <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-700" aria-hidden="true" />
         <span className="max-w-[140px] truncate font-semibold text-slate-900 sm:max-w-[200px]">
           {location.name}
         </span>
@@ -191,10 +132,7 @@ export function LocationPicker({
         >
           <div className="border-b border-slate-100 p-2.5">
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 focus-within:border-cyan-500 focus-within:bg-white">
-              <Search
-                className="h-3.5 w-3.5 shrink-0 text-slate-400"
-                aria-hidden="true"
-              />
+              <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
               <label htmlFor="app-city-search" className="sr-only">
                 Search city
               </label>
@@ -206,15 +144,11 @@ export function LocationPicker({
                 aria-expanded={popoverOpen}
                 aria-controls="app-city-listbox"
                 aria-autocomplete="list"
+                aria-activedescendant={activeDescendantId}
                 value={query}
                 onChange={(e) => {
-                  const next = e.target.value;
-                  setQuery(next);
-                  if (next.trim().length < 2) {
-                    setResults([]);
-                    setSearchError(null);
-                    setSearching(false);
-                  }
+                  updateQuery(e.target.value);
+                  setActiveIndex(-1);
                 }}
                 onKeyDown={handleInputKeyDown}
                 placeholder="Search any city worldwide..."
@@ -231,9 +165,7 @@ export function LocationPicker({
                     type="button"
                     aria-label="Clear search"
                     onClick={() => {
-                      setQuery("");
-                      setResults([]);
-                      setSearchError(null);
+                      clearSearch();
                       inputRef.current?.focus();
                     }}
                     className="rounded p-0.5 text-slate-400 hover:text-slate-700"
@@ -247,15 +179,12 @@ export function LocationPicker({
             <div className="mt-2 flex items-center justify-between gap-2 px-0.5">
               <button
                 type="button"
-                onClick={handleGeolocate}
+                onClick={() => requestCurrentLocation(handleChoose)}
                 disabled={geolocating}
                 className="inline-flex items-center gap-1.5 rounded-md bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800 transition hover:bg-cyan-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-60"
               >
                 {geolocating ? (
-                  <Loader2
-                    className="h-3 w-3 animate-spin"
-                    aria-hidden="true"
-                  />
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                 ) : (
                   <Compass className="h-3 w-3" aria-hidden="true" />
                 )}
@@ -293,6 +222,7 @@ export function LocationPicker({
                       key={`${item.name}-${item.latitude}-${item.longitude}`}
                     >
                       <button
+                        id={`app-city-opt-${idx}`}
                         type="button"
                         role="option"
                         aria-selected={idx === activeIndex || isCurrent}

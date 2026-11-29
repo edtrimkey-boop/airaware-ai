@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  AlertTriangle,
-  Clock,
-  Droplets,
-  Info,
-  MapPin,
-  RefreshCw,
-  Sun,
-  Thermometer,
-  Wind,
-} from "lucide-react";
+import { Clock, Droplets, Info, MapPin, Sun, Thermometer, Wind } from "lucide-react";
 import { classifyAqi, getBandsForScale, SCALE_METADATA } from "@/lib/aqi";
 import {
   findBestOutdoorWindow,
@@ -19,6 +9,8 @@ import {
   getScaleAqiValue,
 } from "@/lib/air-quality";
 import type { AirQualitySummary, AqiScale, GeoLocation } from "@/lib/types";
+import { AqiSpectrumBar } from "./AqiSpectrumBar";
+import { HeroErrorState, HeroLoadingSkeleton } from "./HeroStateNotice";
 
 interface CurrentAqiHeroProps {
   location: GeoLocation;
@@ -29,12 +21,13 @@ interface CurrentAqiHeroProps {
   onRetry: () => void;
 }
 
-function getSpectrumPositionPct(value: number | null, scale: AqiScale): number {
-  if (value === null || !Number.isFinite(value) || value < 0) return 0;
-  const ceiling = scale === "us_aqi" ? 350 : 120;
-  return Math.min(Math.max((value / ceiling) * 100, 2), 98);
-}
+const formatCompactHour = (iso: string) =>
+  formatHourLabel(iso).replace(":00 ", "");
 
+/**
+ * Primary midnight-navy telemetry panel showing current AQI, weather dispersion,
+ * key forecast windows, and CAMS/Open-Meteo attribution.
+ */
 export function CurrentAqiHero({
   location,
   summary,
@@ -43,6 +36,17 @@ export function CurrentAqiHero({
   error,
   onRetry,
 }: CurrentAqiHeroProps) {
+  if (isLoading && !summary) return <HeroLoadingSkeleton />;
+  if (error && !summary) {
+    return (
+      <HeroErrorState
+        locationName={location.name}
+        error={error}
+        onRetry={onRetry}
+      />
+    );
+  }
+
   const scaleMeta = SCALE_METADATA[scale];
   const bands = getBandsForScale(scale);
   const currentAqi = getScaleAqiValue(summary?.current ?? null, scale);
@@ -54,68 +58,40 @@ export function CurrentAqiHero({
     ? findPeakSmogHour(summary.hourlyNext24, scale)
     : null;
   const peakAqi = getScaleAqiValue(peakHour, scale);
-
   const locationSubtitle = [location.admin1, location.country]
     .filter(Boolean)
     .join(", ");
 
-  if (isLoading && !summary) {
-    return (
-      <section
-        aria-label="Loading air quality overview"
-        className="rounded-2xl border border-slate-800 bg-[#071426] p-6 text-white sm:p-8"
-      >
-        <div className="animate-pulse space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="h-5 w-52 rounded bg-slate-800" />
-            <div className="h-5 w-36 rounded bg-slate-800" />
-          </div>
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="h-40 rounded-xl bg-slate-800/70 lg:col-span-5" />
-            <div className="h-40 rounded-xl bg-slate-800/70 lg:col-span-7" />
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  if (error && !summary) {
-    return (
-      <section
-        aria-label="Air quality error state"
-        className="rounded-2xl border border-rose-500/40 bg-[#071426] p-6 text-white sm:p-8"
-      >
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-rose-400"
-              aria-hidden="true"
-            />
-            <div>
-              <h1 className="text-base font-semibold text-white">
-                Unable to load forecast for {location.name}
-              </h1>
-              <p className="mt-1 text-sm text-slate-300">{error}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Try again
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  const markerPct = getSpectrumPositionPct(currentAqi, scale);
+  const quickStats = [
+    {
+      label: "Cleanest 2h",
+      value: bestWindow
+        ? `${formatCompactHour(bestWindow.startTime)}–${formatCompactHour(bestWindow.endTime)}`
+        : "—",
+      accent: "text-cyan-200",
+    },
+    {
+      label: "Peak Smog",
+      value:
+        peakHour && peakAqi !== null
+          ? `${formatCompactHour(peakHour.time)} (${Math.round(peakAqi)})`
+          : "—",
+      accent: "text-white",
+    },
+    {
+      label: "PM₂.₅ Now",
+      value:
+        summary?.current?.pm2_5 !== null && summary?.current?.pm2_5 !== undefined
+          ? `${summary.current.pm2_5} μg/m³`
+          : "—",
+      accent: "text-white",
+    },
+  ];
 
   return (
     <section
       aria-labelledby="current-aqi-heading"
+      aria-live="polite"
       className="rounded-2xl border border-slate-800/90 bg-gradient-to-b from-[#071426] to-[#0B1E36] p-6 text-white shadow-sm sm:p-8"
     >
       {error && summary && (
@@ -141,7 +117,6 @@ export function CurrentAqiHero({
         </div>
       )}
 
-      {/* Top Metadata Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 font-semibold text-white">
@@ -163,28 +138,19 @@ export function CurrentAqiHero({
             <div className="flex items-center gap-3 border-r border-white/10 pr-3">
               {summary.weather.temperatureC !== null && (
                 <span className="inline-flex items-center gap-1">
-                  <Thermometer
-                    className="h-3.5 w-3.5 text-cyan-400"
-                    aria-hidden="true"
-                  />
+                  <Thermometer className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
                   {summary.weather.temperatureC}°C
                 </span>
               )}
               {summary.weather.windSpeedKmh !== null && (
                 <span className="inline-flex items-center gap-1">
-                  <Wind
-                    className="h-3.5 w-3.5 text-cyan-400"
-                    aria-hidden="true"
-                  />
+                  <Wind className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
                   {summary.weather.windSpeedKmh} km/h
                 </span>
               )}
               {summary.weather.humidityPct !== null && (
                 <span className="inline-flex items-center gap-1">
-                  <Droplets
-                    className="h-3.5 w-3.5 text-cyan-400"
-                    aria-hidden="true"
-                  />
+                  <Droplets className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
                   {summary.weather.humidityPct}%
                 </span>
               )}
@@ -200,9 +166,7 @@ export function CurrentAqiHero({
         </div>
       </div>
 
-      {/* Main Split */}
       <div className="mt-6 grid gap-8 lg:grid-cols-12 lg:items-start">
-        {/* Left: Primary AQI Score + Spectrum Bar */}
         <div className="space-y-5 lg:col-span-5">
           <h1 id="current-aqi-heading" className="sr-only">
             Current air quality for {location.name}
@@ -241,74 +205,27 @@ export function CurrentAqiHero({
             </div>
           </div>
 
-          {/* Spectrum Bar */}
-          <div className="space-y-1.5 pt-1">
-            <div
-              className="relative h-2.5 w-full overflow-visible rounded-full bg-slate-800"
-              aria-hidden="true"
-            >
-              <div className="grid h-full w-full grid-cols-6 overflow-hidden rounded-full">
-                {bands.map((b) => (
-                  <div
-                    key={b.label}
-                    className="h-full"
-                    style={{ backgroundColor: b.accentHex, opacity: 0.85 }}
-                  />
-                ))}
-              </div>
-              {currentAqi !== null && (
-                <div
-                  className="absolute -top-1 h-4.5 w-1.5 -translate-x-1/2 rounded-full border border-slate-950 bg-white shadow"
-                  style={{ left: `${markerPct}%` }}
-                />
-              )}
-            </div>
-            <div className="flex justify-between text-[10px] font-medium text-slate-400 tabular-nums">
-              <span>{bands[0].shortLabel}</span>
-              <span>{bands[2].shortLabel}</span>
-              <span>{bands[5].shortLabel}</span>
-            </div>
-          </div>
+          <AqiSpectrumBar value={currentAqi} scale={scale} bands={bands} />
 
-          {/* 3-stat quick telemetry row */}
           <div className="grid grid-cols-3 gap-2.5 pt-1">
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                Cleanest 2h
-              </span>
-              <span className="mt-1 block font-mono text-xs font-semibold text-cyan-200 tabular-nums">
-                {bestWindow
-                  ? `${formatHourLabel(bestWindow.startTime).replace(":00 ", "")}–${formatHourLabel(bestWindow.endTime).replace(":00 ", "")}`
-                  : "—"}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                Peak Smog
-              </span>
-              <span className="mt-1 block font-mono text-xs font-semibold text-white tabular-nums">
-                {peakHour && peakAqi !== null
-                  ? `${formatHourLabel(peakHour.time).replace(":00 ", "")} (${Math.round(peakAqi)})`
-                  : "—"}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                PM₂.₅ Now
-              </span>
-              <span className="mt-1 block font-mono text-xs font-semibold text-white tabular-nums">
-                {summary?.current?.pm2_5 !== null &&
-                summary?.current?.pm2_5 !== undefined
-                  ? `${summary.current.pm2_5} μg/m³`
-                  : "—"}
-              </span>
-            </div>
+            {quickStats.map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5"
+              >
+                <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  {stat.label}
+                </span>
+                <span
+                  className={`mt-1 block font-mono text-xs font-semibold tabular-nums ${stat.accent}`}
+                >
+                  {stat.value}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Right: Health Interpretation + Outdoor/Sensitive Advice + Attribution */}
         <div className="space-y-3.5 lg:col-span-7">
           <div className="rounded-xl border border-white/10 bg-white/[0.05] p-5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
@@ -344,10 +261,7 @@ export function CurrentAqiHero({
           </div>
 
           <div className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-slate-900/50 px-4 py-3 text-xs text-slate-300">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400"
-              aria-hidden="true"
-            />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
             <div className="space-y-0.5 leading-relaxed">
               <p className="text-slate-200">{summary?.modelResolutionNote}</p>
               <p className="text-[11px] text-slate-400">

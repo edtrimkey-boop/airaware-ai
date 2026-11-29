@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mapOpenMeteoAirQuality, type OpenMeteoAirQualityResponse } from "@/lib/air-quality";
-import { coordinatesQuerySchema } from "@/lib/validation";
-import type { GeoLocation, WeatherSnapshot } from "@/lib/types";
+import { mapOpenMeteoAirQuality, type OpenMeteoAirQualityResponse } from "../../../lib/air-quality";
+import { coordinatesQuerySchema } from "../../../lib/validation";
+import type { GeoLocation, WeatherSnapshot } from "../../../lib/types";
 
 const OPEN_METEO_AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast";

@@ -4,8 +4,8 @@ import {
   generateGroundedAnswer,
   isGeminiConfigured,
   streamGroundedAnswer,
-} from "@/lib/gemini";
-import { assistantRequestSchema } from "@/lib/validation";
+} from "../../../lib/gemini";
+import { assistantRequestSchema } from "../../../lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -65,10 +65,29 @@ export async function GET() {
   return NextResponse.json({ configured: isGeminiConfigured() });
 }
 
+const MAX_PAYLOAD_BYTES = 65_536;
+
 export async function POST(request: NextRequest) {
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to read request body." },
+      { status: 400 }
+    );
+  }
+
+  if (rawText.length > MAX_PAYLOAD_BYTES) {
+    return NextResponse.json(
+      { error: "Request payload exceeds maximum allowed size." },
+      { status: 413 }
+    );
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawText);
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON request body." },

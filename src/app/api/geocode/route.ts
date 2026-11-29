@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { geocodeQuerySchema } from "@/lib/validation";
-import type { GeoLocation } from "@/lib/types";
+import { geocodeQuerySchema } from "../../../lib/validation";
+import type { GeoLocation } from "../../../lib/types";
 
 const OPEN_METEO_GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const REQUEST_TIMEOUT_MS = 8_000;

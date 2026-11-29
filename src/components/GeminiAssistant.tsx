@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { SCALE_METADATA } from "@/lib/aqi";
+import { streamAssistantQuestion } from "@/lib/assistant-client";
 import type {
   AirQualitySummary,
   AqiScale,
@@ -28,11 +29,6 @@ interface GeminiAssistantProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-type StreamEvent =
-  | { type: "delta"; text: string }
-  | { type: "done"; model: string }
-  | { type: "error"; error: string };
 
 const STARTER_QUESTIONS = [
   "Is it safe for children to play outside today?",
@@ -84,9 +80,7 @@ export function GeminiAssistant({
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 40);
-    }
+    if (isOpen) setTimeout(() => inputRef.current?.focus(), 40);
   }, [isOpen]);
 
   useEffect(() => {
@@ -107,94 +101,43 @@ export function GeminiAssistant({
     }
   }, [messages, loading, isOpen]);
 
-  const applyStreamEvent = (event: StreamEvent) => {
-    if (event.type === "delta") {
-      const deltaText = event.text;
-      setMessages((prev) => {
-        const last = prev[prev.length - 1];
-        if (last?.role === "assistant") {
-          const copy = [...prev];
-          copy[copy.length - 1] = {
-            role: "assistant",
-            content: last.content + deltaText,
-          };
-          return copy;
-        }
-        return [...prev, { role: "assistant", content: deltaText }];
-      });
-    } else if (event.type === "done") {
-      setServerConfigured(true);
-      setActiveModel(event.model);
-    } else if (event.type === "error") {
-      setError(event.error);
-    }
-  };
-
-  const processNdjsonLine = (line: string) => {
-    const cleaned = line.trim();
-    if (!cleaned) return;
-    try {
-      applyStreamEvent(JSON.parse(cleaned) as StreamEvent);
-    } catch {
-      // Ignore malformed partial JSON lines
-    }
-  };
-
   const askAssistant = async (questionText: string) => {
     const trimmed = questionText.trim();
     if (!trimmed || !summary || loading) return;
 
     setError(null);
+    const historySnapshot = messages.slice(-6);
     setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
     setInput("");
     setLoading(true);
 
     try {
-      const res = await fetch("/api/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: trimmed,
-          scale,
-          location,
-          summary,
-          history: messages.slice(-6),
-          stream: true,
-        }),
-      });
-
-      const contentType = res.headers.get("content-type") ?? "";
-      if (res.ok && contentType.includes("application/x-ndjson") && res.body) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) processNdjsonLine(line);
-        }
-        processNdjsonLine(buffer);
-      } else {
-        const data = (await res.json()) as {
-          answer?: string;
-          model?: string;
-          error?: string;
-        };
-        if (!res.ok || !data.answer) {
-          setError(data.error ?? "Assistant request failed.");
-        } else {
+      await streamAssistantQuestion({
+        question: trimmed,
+        scale,
+        location,
+        summary,
+        history: historySnapshot,
+        onDelta: (deltaText) => {
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last?.role === "assistant") {
+              const copy = [...prev];
+              copy[copy.length - 1] = {
+                role: "assistant",
+                content: last.content + deltaText,
+              };
+              return copy;
+            }
+            return [...prev, { role: "assistant", content: deltaText }];
+          });
+        },
+        onDone: (model) => {
           setServerConfigured(true);
-          setActiveModel(data.model ?? null);
-          setMessages((prev) => [
-            ...prev,
-            { role: "assistant", content: data.answer! },
-          ]);
-        }
-      }
+          setActiveModel(model);
+        },
+        onError: (msg) => setError(msg),
+      });
     } catch {
       setError("Network error while contacting AirAware Assistant.");
     } finally {

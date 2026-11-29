@@ -1,13 +1,24 @@
 import { classifyAqi } from "./aqi";
+import {
+  findBestOutdoorWindow,
+  findPeakSmogHour,
+  formatHourLabel,
+  getScaleAqiValue,
+} from "./air-quality-window";
 import type {
   AirQualitySummary,
-  AqiScale,
   DailyOverviewPoint,
   GeoLocation,
   HourlyAirPoint,
-  OutdoorWindowRecommendation,
   PollutantKey,
 } from "./types";
+
+export {
+  findBestOutdoorWindow,
+  findPeakSmogHour,
+  formatHourLabel,
+  getScaleAqiValue,
+};
 
 export interface OpenMeteoAirQualityResponse {
   latitude: number;
@@ -253,147 +264,4 @@ export function mapOpenMeteoAirQuality(
     pollutantUnits,
     dataGaps,
   };
-}
-
-export function getScaleAqiValue(point: HourlyAirPoint | null, scale: AqiScale): number | null {
-  if (!point) return null;
-  return scale === "us_aqi" ? point.usAqi : point.europeanAqi;
-}
-
-export function formatHourLabel(isoTime: string): string {
-  const hourPart = isoTime.slice(11, 16);
-  if (!hourPart) return isoTime;
-  const [hStr, mStr] = hourPart.split(":");
-  const h = Number(hStr);
-  if (!Number.isFinite(h)) return hourPart;
-  const suffix = h >= 12 ? "PM" : "AM";
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${mStr ?? "00"} ${suffix}`;
-}
-
-/**
- * Finds the best contiguous 2-hour daytime outdoor window (06:00 - 20:00 local time)
- * in the next 24 hours based strictly on actual forecast AQI values.
- */
-export function findBestOutdoorWindow(
-  hourlyNext24: HourlyAirPoint[],
-  scale: AqiScale
-): OutdoorWindowRecommendation | null {
-  const daytimeWithValues = hourlyNext24.filter((pt) => {
-    const hour = Number(pt.time.slice(11, 13));
-    const val = getScaleAqiValue(pt, scale);
-    return Number.isFinite(hour) && hour >= 6 && hour <= 20 && val !== null;
-  });
-
-  const candidates =
-    daytimeWithValues.length >= 2
-      ? daytimeWithValues
-      : hourlyNext24.filter((pt) => getScaleAqiValue(pt, scale) !== null);
-
-  if (candidates.length === 0) return null;
-
-  if (candidates.length === 1) {
-    const only = candidates[0];
-    const val = getScaleAqiValue(only, scale)!;
-    return buildWindowRecommendation([only], val, scale);
-  }
-
-  let bestPair: [HourlyAirPoint, HourlyAirPoint] = [candidates[0], candidates[1]];
-  let bestAvg = Infinity;
-
-  for (let i = 0; i < candidates.length - 1; i++) {
-    const a = candidates[i];
-    const b = candidates[i + 1];
-    // Ensure consecutive hours when picking a 2-hour block
-    const hourA = Number(a.time.slice(11, 13));
-    const hourB = Number(b.time.slice(11, 13));
-    const dayA = a.time.slice(0, 10);
-    const dayB = b.time.slice(0, 10);
-    const isConsecutive =
-      (dayA === dayB && hourB - hourA === 1) || (dayA !== dayB && hourA === 23 && hourB === 0);
-
-    if (!isConsecutive) continue;
-
-    const avg = ((getScaleAqiValue(a, scale) ?? 0) + (getScaleAqiValue(b, scale) ?? 0)) / 2;
-    if (avg < bestAvg) {
-      bestAvg = avg;
-      bestPair = [a, b];
-    }
-  }
-
-  if (bestAvg === Infinity) {
-    // No consecutive pair in daytime; pick lowest single hour
-    const sorted = [...candidates].sort(
-      (x, y) => (getScaleAqiValue(x, scale) ?? 9999) - (getScaleAqiValue(y, scale) ?? 9999)
-    );
-    const top = sorted[0];
-    return buildWindowRecommendation([top], getScaleAqiValue(top, scale)!, scale);
-  }
-
-  return buildWindowRecommendation(bestPair, Math.round(bestAvg), scale);
-}
-
-function buildWindowRecommendation(
-  pts: HourlyAirPoint[],
-  avgAqi: number,
-  scale: AqiScale
-): OutdoorWindowRecommendation {
-  const aqiVals = pts
-    .map((p) => getScaleAqiValue(p, scale))
-    .filter((v): v is number => v !== null);
-  const peakAqi = aqiVals.length ? Math.max(...aqiVals) : avgAqi;
-  const pm25Vals = pts.map((p) => p.pm2_5).filter((v): v is number => v !== null);
-  const avgPm25 = average(pm25Vals);
-
-  const highThreshold = scale === "us_aqi" ? 150 : 60;
-  const modThreshold = scale === "us_aqi" ? 50 : 40;
-
-  let cautionLevel: OutdoorWindowRecommendation["cautionLevel"] = "favorable";
-  let qualityNote =
-    "Lowest forecasted pollution window in the next 24 hours—suitable for outdoor errands or light exercise.";
-
-  if (peakAqi > highThreshold) {
-    cautionLevel = "limit-exposure";
-    qualityNote =
-      "Even the cleanest forecasted window remains elevated. Keep essential trips brief, avoid heavy exertion, and consider an N95/FFP2 mask.";
-  } else if (peakAqi > modThreshold) {
-    cautionLevel = "moderate";
-    qualityNote =
-      "Relatively cleaner window between smog peaks, though sensitive groups should keep exertion moderate.";
-  }
-
-  const startTime = pts[0].time;
-  const lastHour = Number(pts[pts.length - 1].time.slice(11, 13));
-  const endHour = Number.isFinite(lastHour) ? (lastHour + 1) % 24 : 0;
-  const endTime = `${pts[pts.length - 1].time.slice(0, 11)}${String(endHour).padStart(
-    2,
-    "0"
-  )}:00`;
-
-  return {
-    startTime,
-    endTime,
-    avgAqi,
-    peakAqi,
-    avgPm25,
-    scale,
-    qualityNote,
-    cautionLevel,
-  };
-}
-
-export function findPeakSmogHour(
-  hourlyNext24: HourlyAirPoint[],
-  scale: AqiScale
-): HourlyAirPoint | null {
-  let peak: HourlyAirPoint | null = null;
-  let peakVal = -Infinity;
-  for (const pt of hourlyNext24) {
-    const val = getScaleAqiValue(pt, scale);
-    if (val !== null && val > peakVal) {
-      peakVal = val;
-      peak = pt;
-    }
-  }
-  return peak;
 }
