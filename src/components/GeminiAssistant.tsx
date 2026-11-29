@@ -203,7 +203,7 @@ export function GeminiAssistant({
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end sm:bottom-6 sm:right-6">
+    <div className="fixed bottom-20 right-4 z-50 flex flex-col items-end md:bottom-6 md:right-6">
       {/* Floating Dialog Panel */}
       {isOpen && (
         <section

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { AirAwareProvider } from "@/components/AirAwareProvider";
+import { AppShell } from "@/components/AppShell";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -33,8 +35,10 @@ export default function RootLayout({
       lang="en"
       className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#F4F7FA] text-slate-900 antialiased selection:bg-cyan-200 selection:text-slate-950">
-        {children}
+      <body className="min-h-screen bg-[#F6F8FB] text-slate-900 antialiased selection:bg-cyan-200 selection:text-slate-950">
+        <AirAwareProvider>
+          <AppShell>{children}</AppShell>
+        </AirAwareProvider>
       </body>
     </html>
   );

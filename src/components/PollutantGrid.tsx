@@ -45,7 +45,7 @@ export function PollutantGrid({ summary, isLoading }: PollutantGridProps) {
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {POLLUTANT_ORDER.map((key) => {
             const def = POLLUTANT_DEFINITIONS[key];
             const value = summary?.current?.[key] ?? null;
