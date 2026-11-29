@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { AirVent, Flame, Home, ShieldCheck, Sparkles } from "lucide-react";
+import { AirVent, Flame, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { generateIndoorCoachAdvice } from "@/lib/indoor-coach";
+import { useLocalStorageState } from "@/lib/use-local-storage";
 import type {
   AirQualitySummary,
   AqiScale,
@@ -14,14 +14,38 @@ interface IndoorAirCoachProps {
   scale: AqiScale;
 }
 
+const STORAGE_KEY = "airaware_indoor_context_v1";
+
+const DEFAULT_CONTEXT: IndoorCoachContext = {
+  cookingSource: "gas",
+  heatingSource: "gas-furnace",
+  hasAirPurifier: false,
+  sensitiveGroupPresent: true,
+  homeVentilation: "natural-windows",
+};
+
+function isValidIndoorContext(val: unknown): val is IndoorCoachContext {
+  if (!val || typeof val !== "object") return false;
+  const obj = val as Record<string, unknown>;
+  return (
+    typeof obj.cookingSource === "string" &&
+    typeof obj.heatingSource === "string" &&
+    typeof obj.homeVentilation === "string" &&
+    typeof obj.hasAirPurifier === "boolean" &&
+    typeof obj.sensitiveGroupPresent === "boolean"
+  );
+}
+
 export function IndoorAirCoach({ summary, scale }: IndoorAirCoachProps) {
-  const [context, setContext] = useState<IndoorCoachContext>({
-    cookingSource: "gas",
-    heatingSource: "gas-furnace",
-    hasAirPurifier: false,
-    sensitiveGroupPresent: true,
-    homeVentilation: "natural-windows",
-  });
+  const [context, setContext] = useLocalStorageState<IndoorCoachContext>(
+    STORAGE_KEY,
+    DEFAULT_CONTEXT,
+    isValidIndoorContext
+  );
+
+  const updateContext = (patch: Partial<IndoorCoachContext>) => {
+    setContext((prev) => ({ ...prev, ...patch }));
+  };
 
   const adviceCards = summary
     ? generateIndoorCoachAdvice(summary, scale, context)
@@ -31,146 +55,189 @@ export function IndoorAirCoach({ summary, scale }: IndoorAirCoachProps) {
     <section
       id="indoor-coach"
       aria-labelledby="indoor-coach-heading"
-      className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="space-y-5 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6"
     >
       <div>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-700">
-          <Home className="h-4 w-4" aria-hidden="true" />
-          <span>Indoor Air Coach</span>
-        </div>
         <h2
           id="indoor-coach-heading"
-          className="mt-1 text-xl font-bold tracking-tight text-slate-900"
+          className="text-base font-bold tracking-tight text-slate-900"
         >
-          Protect Indoor Air During Winter Smog
+          Indoor Air Coach
         </h2>
-        <p className="text-sm text-slate-600">
-          Tailor ventilation timing, filtration, dust control, and cooking-smoke steps to your household setup and current outdoor forecast.
+        <p className="mt-0.5 text-xs text-slate-500">
+          Tailor ventilation timing, filtration, dust control, and cooking-smoke guidance to your home.
         </p>
       </div>
 
-      {/* Household context selectors */}
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div>
-          <label
-            htmlFor="coach-cooking"
-            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600"
-          >
-            Cooking Fuel
-          </label>
-          <select
-            id="coach-cooking"
-            value={context.cookingSource}
-            onChange={(e) =>
-              setContext((prev) => ({
-                ...prev,
-                cookingSource: e.target.value as IndoorCoachContext["cookingSource"],
-              }))
+      {/* Segmented Pill Controls + Toggles */}
+      <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <span className="block text-[11px] font-semibold text-slate-600">
+              Cooking Fuel
+            </span>
+            <div
+              role="group"
+              aria-label="Cooking fuel"
+              className="mt-1.5 grid grid-cols-3 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]"
+            >
+              {(
+                [
+                  { id: "gas", label: "Gas" },
+                  { id: "electric-induction", label: "Electric" },
+                  { id: "solid-fuel", label: "Solid" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={context.cookingSource === opt.id}
+                  onClick={() => updateContext({ cookingSource: opt.id })}
+                  className={`rounded-md py-1 font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                    context.cookingSource === opt.id
+                      ? "bg-white text-slate-950 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-[11px] font-semibold text-slate-600">
+              Home Heating
+            </span>
+            <div
+              role="group"
+              aria-label="Home heating"
+              className="mt-1.5 grid grid-cols-3 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]"
+            >
+              {(
+                [
+                  { id: "gas-furnace", label: "Gas" },
+                  { id: "clean-electric", label: "Electric" },
+                  { id: "wood-coal-stove", label: "Wood/Coal" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={context.heatingSource === opt.id}
+                  onClick={() => updateContext({ heatingSource: opt.id })}
+                  className={`rounded-md py-1 font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                    context.heatingSource === opt.id
+                      ? "bg-white text-slate-950 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-[11px] font-semibold text-slate-600">
+              Ventilation
+            </span>
+            <div
+              role="group"
+              aria-label="Ventilation type"
+              className="mt-1.5 grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]"
+            >
+              {(
+                [
+                  { id: "natural-windows", label: "Windows" },
+                  { id: "mechanical-hvac", label: "HVAC" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={context.homeVentilation === opt.id}
+                  onClick={() => updateContext({ homeVentilation: opt.id })}
+                  className={`rounded-md py-1 font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                    context.homeVentilation === opt.id
+                      ? "bg-white text-slate-950 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-3 border-t border-slate-200/80 pt-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={context.hasAirPurifier}
+            onClick={() =>
+              updateContext({ hasAirPurifier: !context.hasAirPurifier })
             }
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+            className="inline-flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
-            <option value="gas">Gas stove</option>
-            <option value="electric-induction">Electric / Induction</option>
-            <option value="solid-fuel">Wood / Charcoal / Biomass</option>
-          </select>
-        </div>
+            <span
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                context.hasAirPurifier ? "bg-cyan-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                  context.hasAirPurifier ? "translate-x-3.5" : "translate-x-0.5"
+                }`}
+              />
+            </span>
+            <span>HEPA purifier available</span>
+          </button>
 
-        <div>
-          <label
-            htmlFor="coach-heating"
-            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600"
-          >
-            Home Heating
-          </label>
-          <select
-            id="coach-heating"
-            value={context.heatingSource}
-            onChange={(e) =>
-              setContext((prev) => ({
-                ...prev,
-                heatingSource: e.target.value as IndoorCoachContext["heatingSource"],
-              }))
+          <button
+            type="button"
+            role="switch"
+            aria-checked={context.sensitiveGroupPresent}
+            onClick={() =>
+              updateContext({
+                sensitiveGroupPresent: !context.sensitiveGroupPresent,
+              })
             }
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+            className="inline-flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
-            <option value="gas-furnace">Gas furnace / boiler</option>
-            <option value="clean-electric">Electric / Heat pump</option>
-            <option value="wood-coal-stove">Wood / Coal stove</option>
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="coach-ventilation"
-            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600"
-          >
-            Ventilation
-          </label>
-          <select
-            id="coach-ventilation"
-            value={context.homeVentilation}
-            onChange={(e) =>
-              setContext((prev) => ({
-                ...prev,
-                homeVentilation: e.target.value as IndoorCoachContext["homeVentilation"],
-              }))
-            }
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
-          >
-            <option value="natural-windows">Windows / Natural</option>
-            <option value="mechanical-hvac">Central HVAC / Mechanical</option>
-          </select>
-        </div>
-
-        <div className="flex items-end">
-          <label className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800">
-            <span>HEPA purifier</span>
-            <input
-              type="checkbox"
-              checked={context.hasAirPurifier}
-              onChange={(e) =>
-                setContext((prev) => ({
-                  ...prev,
-                  hasAirPurifier: e.target.checked,
-                }))
-              }
-              className="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
-            />
-          </label>
-        </div>
-
-        <div className="flex items-end">
-          <label className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800">
-            <span>Kids / Elders / Asthma</span>
-            <input
-              type="checkbox"
-              checked={context.sensitiveGroupPresent}
-              onChange={(e) =>
-                setContext((prev) => ({
-                  ...prev,
-                  sensitiveGroupPresent: e.target.checked,
-                }))
-              }
-              className="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
-            />
-          </label>
+            <span
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                context.sensitiveGroupPresent ? "bg-cyan-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                  context.sensitiveGroupPresent
+                    ? "translate-x-3.5"
+                    : "translate-x-0.5"
+                }`}
+              />
+            </span>
+            <span>Children, older adults, or asthma in home</span>
+          </button>
         </div>
       </div>
 
       {/* Advice cards */}
       {adviceCards.length === 0 ? (
-        <p className="text-sm text-slate-500">
-          Indoor coaching recommendations will appear once forecast data loads.
+        <p className="text-xs text-slate-500">
+          Indoor guidance will appear once forecast data loads.
         </p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           {adviceCards.map((card) => {
-            const priorityStyle =
+            const dotColor =
               card.priority === "high"
-                ? "bg-amber-50 text-amber-800 border-amber-200"
+                ? "bg-amber-500"
                 : card.priority === "medium"
-                  ? "bg-cyan-50 text-cyan-800 border-cyan-200"
-                  : "bg-slate-100 text-slate-700 border-slate-200";
+                  ? "bg-cyan-600"
+                  : "bg-slate-400";
 
             const CategoryIcon =
               card.category === "Ventilation"
@@ -179,35 +246,40 @@ export function IndoorAirCoach({ summary, scale }: IndoorAirCoachProps) {
                   ? ShieldCheck
                   : card.category === "Cooking Smoke"
                     ? Flame
-                    : Sparkles;
+                    : SlidersHorizontal;
 
             return (
               <article
                 key={card.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5"
+                className="flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-800">
-                      <CategoryIcon className="h-4 w-4" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                      <CategoryIcon
+                        className="h-3.5 w-3.5 text-cyan-700"
+                        aria-hidden="true"
+                      />
                       {card.category}
                     </span>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${priorityStyle}`}
-                    >
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 capitalize">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${dotColor}`}
+                        aria-hidden="true"
+                      />
                       {card.priority === "high" ? "High priority" : card.priority}
                     </span>
                   </div>
 
-                  <h3 className="mt-3 text-base font-bold text-slate-900">
+                  <h3 className="mt-2 text-sm font-bold text-slate-900">
                     {card.title}
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
                     {card.action}
                   </p>
                 </div>
 
-                <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <p className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
                   {card.rationale}
                 </p>
               </article>

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
-  Bot,
+  ArrowUp,
   Loader2,
-  Send,
+  MessageSquare,
+  RotateCcw,
   ShieldAlert,
-  Sparkles,
 } from "lucide-react";
 import { SCALE_METADATA } from "@/lib/aqi";
 import type {
@@ -24,11 +24,63 @@ interface GeminiAssistantProps {
 }
 
 const STARTER_QUESTIONS = [
-  "Is it safe for children or older adults to spend time outside today?",
-  "When is the best window to open windows for fresh air?",
-  "What does the 5-day outlook look like for winter smog?",
-  "How can we reduce indoor PM2.5 and cooking smoke tonight?",
+  "Is it safe for children to play outside today?",
+  "Best time to open windows for fresh air?",
+  "What does the 5-day smog outlook look like?",
+  "How to reduce indoor cooking smoke tonight?",
 ];
+
+/**
+ * Safely renders inline **bold** segments without using dangerouslySetInnerHTML.
+ */
+function renderInlineFormatting(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={i} className="font-semibold text-slate-950">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <Fragment key={i}>{part}</Fragment>;
+  });
+}
+
+function FormattedAssistantText({ content }: { content: string }) {
+  const lines = content.split(/\r?\n/);
+
+  return (
+    <div className="space-y-1.5 text-[13px] leading-relaxed text-slate-800">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) {
+          return <div key={idx} className="h-1" />;
+        }
+        if (/^[-*•]\s+/.test(line)) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-700" />
+              <span>{renderInlineFormatting(line.replace(/^[-*•]\s+/, ""))}</span>
+            </div>
+          );
+        }
+        const numMatch = line.match(/^(\d+\.)\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-0.5">
+              <span className="shrink-0 font-mono text-[11px] font-semibold text-cyan-800">
+                {numMatch[1]}
+              </span>
+              <span>{renderInlineFormatting(numMatch[2])}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineFormatting(line)}</p>;
+      })}
+    </div>
+  );
+}
 
 export function GeminiAssistant({
   location,
@@ -40,8 +92,35 @@ export function GeminiAssistant({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeModel, setActiveModel] = useState<string | null>(null);
+  const [serverConfigured, setServerConfigured] = useState<boolean | null>(
+    null
+  );
 
+  const scrollRef = useRef<HTMLDivElement>(null);
   const scaleMeta = SCALE_METADATA[scale];
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/assistant")
+      .then((res) => res.json())
+      .then((data: { configured?: boolean }) => {
+        if (active && typeof data.configured === "boolean") {
+          setServerConfigured(data.configured);
+        }
+      })
+      .catch(() => {
+        // Ignore silent status check errors
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, loading]);
 
   const askAssistant = async (questionText: string) => {
     const trimmed = questionText.trim();
@@ -78,6 +157,7 @@ export function GeminiAssistant({
       if (!res.ok || !data.answer) {
         setError(data.error ?? "Assistant request failed.");
       } else {
+        setServerConfigured(true);
         setActiveModel(data.model ?? null);
         setMessages((prev) => [
           ...prev,
@@ -85,7 +165,7 @@ export function GeminiAssistant({
         ]);
       }
     } catch {
-      setError("Network error while contacting the AirAware AI Assistant.");
+      setError("Network error while contacting AirAware Assistant.");
     } finally {
       setLoading(false);
     }
@@ -100,64 +180,104 @@ export function GeminiAssistant({
     <section
       id="assistant"
       aria-labelledby="assistant-heading"
-      className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
+      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:sticky lg:top-20"
     >
-      {/* Navy header bar */}
-      <div className="bg-[#071426] px-6 py-5 text-white sm:px-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-300">
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>Grounded Gemini AI Assistant</span>
-            </div>
-            <h2 id="assistant-heading" className="mt-1 text-xl font-bold">
-              Ask About {location.name}&apos;s Air &amp; Daily Plans
+      {/* Compact Navy Header */}
+      <div className="border-b border-slate-800 bg-[#071426] px-5 py-4 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MessageSquare
+              className="h-4 w-4 text-cyan-400"
+              aria-hidden="true"
+            />
+            <h2 id="assistant-heading" className="text-sm font-bold">
+              AirAware Assistant
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 font-medium text-cyan-200">
-              Grounded in {scaleMeta.name}
-            </span>
-            {activeModel && (
-              <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-300">
-                {activeModel}
-              </span>
+          <div className="flex items-center gap-2">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMessages([]);
+                  setError(null);
+                }}
+                aria-label="Clear conversation"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-slate-300 transition hover:bg-slate-800 hover:text-white"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Reset
+              </button>
             )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  serverConfigured === false
+                    ? "bg-amber-400"
+                    : serverConfigured === true
+                      ? "bg-emerald-400"
+                      : "bg-cyan-400"
+                }`}
+                aria-hidden="true"
+              />
+              {activeModel ?? scaleMeta.name}
+            </span>
           </div>
         </div>
+        <p className="mt-1 text-[11px] text-slate-300">
+          Grounded exclusively in {location.name}&apos;s live forecast ({scaleMeta.name}).
+        </p>
       </div>
 
-      <div className="space-y-4 p-6 sm:p-8">
-        {/* Starter prompts */}
-        <div className="flex flex-wrap gap-2">
-          {STARTER_QUESTIONS.map((q) => (
-            <button
-              key={q}
-              type="button"
-              disabled={!summary || loading}
-              onClick={() => void askAssistant(q)}
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:border-cyan-400 hover:bg-cyan-50/60 hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-50"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-1 flex-col gap-3.5 p-4 sm:p-5">
+        {serverConfigured === false && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] text-amber-900"
+          >
+            <strong>Setup note:</strong> Server key{" "}
+            <code className="font-mono font-semibold">GEMINI_API_KEY</code> is
+            not detected yet. If you added it on Vercel, click{" "}
+            <strong>Redeploy</strong> on your deployment.
+          </div>
+        )}
 
-        {/* Conversation transcript */}
+        {/* Conversation Transcript */}
         <div
+          ref={scrollRef}
           aria-live="polite"
-          className="max-h-96 min-h-[180px] space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+          className="h-72 space-y-3 overflow-y-auto rounded-xl border border-slate-200/80 bg-[#F6F8FB] p-3.5 sm:h-80"
         >
           {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <Bot className="h-8 w-8 text-cyan-700" aria-hidden="true" />
-              <p className="mt-2 max-w-md text-sm font-medium text-slate-700">
-                Ask any practical question about {location.name}&apos;s current readings, 24-hour smog curve, or indoor protection.
-              </p>
-              <p className="mt-1 max-w-md text-xs text-slate-500">
-                Responses use only the live Open-Meteo forecast loaded above—never invented measurements.
-              </p>
+            <div className="flex h-full flex-col justify-between">
+              <div className="space-y-1.5 pt-2">
+                <p className="text-xs font-semibold text-slate-800">
+                  Ask about {location.name}&apos;s air quality
+                </p>
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Answers use only the real Open-Meteo readings and forecast loaded on this page. Missing readings are reported transparently.
+                </p>
+              </div>
+
+              <div className="space-y-1.5 pt-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Suggested questions
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  {STARTER_QUESTIONS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={!summary || loading}
+                      onClick={() => void askAssistant(q)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:border-cyan-400 hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-50"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             messages.map((msg, idx) => (
@@ -168,22 +288,29 @@ export function GeminiAssistant({
                 }`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[90%] rounded-xl px-3.5 py-2.5 ${
                     msg.role === "user"
-                      ? "bg-[#071426] text-white"
-                      : "border border-slate-200 bg-white text-slate-800 shadow-xs"
+                      ? "bg-[#071426] text-xs leading-relaxed text-white"
+                      : "border border-slate-200/90 bg-white shadow-2xs"
                   }`}
                 >
-                  {msg.content}
+                  {msg.role === "user" ? (
+                    msg.content
+                  ) : (
+                    <FormattedAssistantText content={msg.content} />
+                  )}
                 </div>
               </div>
             ))
           )}
 
           {loading && (
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <Loader2 className="h-4 w-4 animate-spin text-cyan-700" aria-hidden="true" />
-              <span>Analyzing {location.name}&apos;s forecast data...</span>
+            <div className="flex items-center gap-2 px-1 text-xs text-slate-500">
+              <Loader2
+                className="h-3.5 w-3.5 animate-spin text-cyan-700"
+                aria-hidden="true"
+              />
+              <span>Analyzing {location.name}&apos;s forecast...</span>
             </div>
           )}
         </div>
@@ -191,29 +318,29 @@ export function GeminiAssistant({
         {error && (
           <div
             role="alert"
-            className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900"
+            className="flex flex-col gap-1.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <div className="flex items-start gap-2">
+              <AlertCircle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
+                aria-hidden="true"
+              />
               <span className="leading-relaxed font-medium">{error}</span>
             </div>
             {error.includes("GEMINI_API_KEY") && (
-              <div className="mt-1 rounded-lg border border-rose-300/80 bg-white/80 p-3 text-[11px] text-slate-700">
-                <p className="font-semibold text-slate-900">How to fix in Vercel:</p>
-                <ol className="mt-1 list-decimal list-inside space-y-1">
-                  <li>In your Vercel Dashboard, go to <strong>Settings &rarr; Environment Variables</strong>.</li>
-                  <li>Confirm the key name is <code className="font-mono font-semibold text-rose-700">GEMINI_API_KEY</code> and that the <strong>Production</strong> environment box is checked.</li>
-                  <li><strong>Crucial step:</strong> Environment variables are only injected into builds. Go to your project&apos;s <strong>Deployments</strong> tab, click the <strong>&hellip;</strong> menu on your current deployment, and click <strong>Redeploy</strong>.</li>
-                </ol>
+              <div className="rounded-lg border border-rose-200 bg-white p-2.5 text-[11px] text-slate-700">
+                Ensure <code className="font-mono font-semibold">GEMINI_API_KEY</code> is checked for{" "}
+                <strong>Production</strong> in Vercel Environment Variables, then click{" "}
+                <strong>Redeploy</strong> on your deployment.
               </div>
             )}
           </div>
         )}
 
-        {/* Input form */}
-        <form onSubmit={handleSubmit} className="flex gap-2">
+        {/* Input bar */}
+        <form onSubmit={handleSubmit} className="flex items-center gap-2">
           <label htmlFor="assistant-question-input" className="sr-only">
-            Ask AirAware AI a question
+            Ask AirAware Assistant
           </label>
           <input
             id="assistant-question-input"
@@ -224,26 +351,29 @@ export function GeminiAssistant({
             maxLength={800}
             placeholder={
               summary
-                ? `Ask about ${location.name}'s air quality, commute, or ventilation...`
-                : "Waiting for forecast data..."
+                ? `Ask about ${location.name}...`
+                : "Loading forecast..."
             }
-            className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:bg-slate-100"
+            className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:bg-slate-100"
           />
           <button
             type="submit"
+            aria-label="Send question"
             disabled={!summary || loading || input.trim().length < 2}
-            className="inline-flex items-center gap-2 rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#071426] text-white transition hover:bg-cyan-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Ask</span>
+            <ArrowUp className="h-4 w-4" aria-hidden="true" />
           </button>
         </form>
 
-        {/* Medical / emergency disclaimer */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+        {/* Disclaimer */}
+        <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
+          <ShieldAlert
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
+            aria-hidden="true"
+          />
           <p>
-            <strong>Medical &amp; Data Disclaimer:</strong> AirAware AI provides informational guidance based on regional Open-Meteo / CAMS air-quality forecasts and does not measure air directly or provide medical diagnosis. If anyone experiences severe shortness of breath, chest pain, or an acute asthma attack, seek emergency medical care immediately.
+            Informational only (modeled Open-Meteo/CAMS forecast, not direct measurement or medical diagnosis). Seek urgent care for severe breathing symptoms or chest pain.
           </p>
         </div>
       </div>

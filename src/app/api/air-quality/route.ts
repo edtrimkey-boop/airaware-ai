@@ -1,10 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
 import { mapOpenMeteoAirQuality, type OpenMeteoAirQualityResponse } from "@/lib/air-quality";
 import { coordinatesQuerySchema } from "@/lib/validation";
-import type { GeoLocation } from "@/lib/types";
+import type { GeoLocation, WeatherSnapshot } from "@/lib/types";
 
 const OPEN_METEO_AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
+const OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast";
 const REQUEST_TIMEOUT_MS = 10_000;
+const WEATHER_TIMEOUT_MS = 4_000;
+
+interface OpenMeteoWeatherResponse {
+  current?: {
+    temperature_2m?: number | null;
+    relative_humidity_2m?: number | null;
+    wind_speed_10m?: number | null;
+  };
+}
+
+async function fetchWeatherSnapshot(lat: number, lon: number): Promise<WeatherSnapshot | null> {
+  const weatherUrl = new URL(OPEN_METEO_WEATHER_URL);
+  weatherUrl.searchParams.set("latitude", lat.toFixed(4));
+  weatherUrl.searchParams.set("longitude", lon.toFixed(4));
+  weatherUrl.searchParams.set(
+    "current",
+    "temperature_2m,relative_humidity_2m,wind_speed_10m"
+  );
+  weatherUrl.searchParams.set("timezone", "auto");
+
+  try {
+    const res = await fetch(weatherUrl.toString(), {
+      signal: AbortSignal.timeout(WEATHER_TIMEOUT_MS),
+      next: { revalidate: 900 },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as OpenMeteoWeatherResponse;
+    const cur = data.current;
+    if (!cur) return null;
+    return {
+      temperatureC:
+        typeof cur.temperature_2m === "number" && Number.isFinite(cur.temperature_2m)
+          ? Math.round(cur.temperature_2m * 10) / 10
+          : null,
+      windSpeedKmh:
+        typeof cur.wind_speed_10m === "number" && Number.isFinite(cur.wind_speed_10m)
+          ? Math.round(cur.wind_speed_10m * 10) / 10
+          : null,
+      humidityPct:
+        typeof cur.relative_humidity_2m === "number" &&
+        Number.isFinite(cur.relative_humidity_2m)
+          ? Math.round(cur.relative_humidity_2m)
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -49,10 +98,13 @@ export async function GET(request: NextRequest) {
   upstreamUrl.searchParams.set("timezone", "auto");
 
   try {
-    const upstreamResponse = await fetch(upstreamUrl.toString(), {
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      next: { revalidate: 900 }, // 15-minute server cache for identical coordinates
-    });
+    const [upstreamResponse, weather] = await Promise.all([
+      fetch(upstreamUrl.toString(), {
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        next: { revalidate: 900 }, // 15-minute server cache for identical coordinates
+      }),
+      fetchWeatherSnapshot(lat, lon),
+    ]);
 
     if (!upstreamResponse.ok) {
       return NextResponse.json(
@@ -84,6 +136,7 @@ export async function GET(request: NextRequest) {
     };
 
     const summary = mapOpenMeteoAirQuality(raw, location);
+    summary.weather = weather;
 
     return NextResponse.json(summary, {
       status: 200,

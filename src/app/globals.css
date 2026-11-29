@@ -9,7 +9,7 @@
   --navy-950: #071426;
   --navy-900: #0b1e36;
   --navy-800: #132c4e;
-  --surface-page: #f4f7fa;
+  --surface-page: #f6f8fb;
   --surface-card: #ffffff;
   --accent-cyan: #0891b2;
   --accent-bright: #22d3ee;
@@ -17,6 +17,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 7rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -30,4 +31,8 @@ body {
   color: #0f172a;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

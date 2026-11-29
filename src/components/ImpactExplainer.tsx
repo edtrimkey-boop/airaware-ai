@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Layers, Users } from "lucide-react";
+import { Layers, Users } from "lucide-react";
 import { getBandsForScale, POLLUTANT_DEFINITIONS, SCALE_METADATA } from "@/lib/aqi";
 import type { AqiScale, PollutantKey } from "@/lib/types";
 
@@ -25,99 +25,102 @@ export function ImpactExplainer({ scale }: ImpactExplainerProps) {
     <section
       id="impact"
       aria-labelledby="impact-heading"
-      className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="space-y-5 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6"
     >
-      <div>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-700">
-          <BookOpen className="h-4 w-4" aria-hidden="true" />
-          <span>Explain the Impact</span>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+        <div>
+          <h2
+            id="impact-heading"
+            className="text-base font-bold tracking-tight text-slate-900"
+          >
+            Understanding Winter Smog &amp; Community Impact
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Why cold weather concentrates pollutants near ground level and how shared habits help.
+          </p>
         </div>
-        <h2
-          id="impact-heading"
-          className="mt-1 text-xl font-bold tracking-tight text-slate-900"
-        >
-          Why Winter Smog Traps Pollutants &amp; How Communities Help
-        </h2>
-        <p className="text-sm text-slate-600">
-          Clear science behind cold-weather inversions, what each pollutant means, and practical collective actions.
-        </p>
+        <span className="text-[11px] font-medium text-slate-400">
+          {scaleMeta.authority}
+        </span>
       </div>
 
-      {/* Inversion + Scale explanation */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Layers className="h-4 w-4 text-cyan-700" aria-hidden="true" />
-            <h3>The Winter Temperature Inversion Trap</h3>
+      {/* Inversion + Scale + Community Actions */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+            <Layers className="h-3.5 w-3.5 text-cyan-700" aria-hidden="true" />
+            <h3>Winter Temperature Inversion</h3>
           </div>
-          <p className="mt-2 text-sm leading-relaxed text-slate-700">
-            On clear, calm winter nights, cold dense air settles near the ground beneath a warmer layer of air above. That warm lid acts like a ceiling—preventing traffic exhaust, residential heating smoke, and industrial emissions from rising and dispersing until daytime sunlight or wind breaks the inversion.
+          <p className="mt-2 text-xs leading-relaxed text-slate-700">
+            On calm winter nights, cold dense air settles beneath a warmer layer aloft. That warm lid traps traffic exhaust, wood/coal heating smoke, and dust at breathing height until midday sun or wind breaks the layer.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5">
-          <h3 className="text-sm font-bold text-slate-900">
-            Active Scale Reference: {scaleMeta.name} ({scaleMeta.rangeLabel})
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+          <h3 className="text-xs font-bold text-slate-900">
+            Active Scale: {scaleMeta.name} ({scaleMeta.rangeLabel})
           </h3>
-          <p className="mt-1 text-xs text-slate-600">{scaleMeta.description}</p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+            {scaleMeta.description}
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {bands.map((b) => (
               <span
                 key={b.label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800 tabular-nums"
               >
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className="h-1.5 w-1.5 rounded-full"
                   style={{ backgroundColor: b.accentHex }}
                   aria-hidden="true"
                 />
-                {b.shortLabel}: {b.min}
+                {b.shortLabel} {b.min}
                 {b.max === Infinity ? "+" : `–${b.max}`}
               </span>
             ))}
           </div>
         </div>
+
+        <div className="rounded-xl border border-cyan-200/80 bg-cyan-50/40 p-4">
+          <div className="flex items-center gap-2 text-xs font-bold text-cyan-950">
+            <Users className="h-3.5 w-3.5 text-cyan-700" aria-hidden="true" />
+            <h3>Community-Level Actions</h3>
+          </div>
+          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-700">
+            <li>• Establish no-idling drop-off zones outside schools and clinics.</li>
+            <li>• Open HEPA-filtered community clean-air rooms during severe episodes.</li>
+            <li>• Replace open leaf/waste burning and wet-sweep dusty road corridors.</li>
+          </ul>
+        </div>
       </div>
 
-      {/* Pollutant plain-language cards */}
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+      {/* Pollutant reference strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {EXPLAINER_KEYS.map((key) => {
           const def = POLLUTANT_DEFINITIONS[key];
           return (
             <div
               key={key}
-              className="rounded-2xl border border-slate-200 bg-white p-4"
+              className="rounded-xl border border-slate-200/80 bg-white p-3.5"
             >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-cyan-800">
-                  {def.formula}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold text-slate-900">
+                  {def.formula} · {def.name}
                 </span>
-                <span className="text-[11px] text-slate-500">{def.guidelineLabel}</span>
               </div>
-              <h3 className="mt-1.5 text-sm font-bold text-slate-900">{def.name}</h3>
+              <p className="mt-1 text-[11px] font-medium text-cyan-800">
+                {def.guidelineLabel}
+              </p>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                 {def.winterRole}
               </p>
-              <p className="mt-2 text-[11px] text-slate-500">
-                <strong className="text-slate-700">Common sources:</strong>{" "}
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                <strong className="font-semibold text-slate-700">Sources:</strong>{" "}
                 {def.sources}
               </p>
             </div>
           );
         })}
-
-        {/* Community action card */}
-        <div className="rounded-2xl border border-cyan-200 bg-cyan-50/50 p-4">
-          <div className="flex items-center gap-2 text-xs font-bold text-cyan-900">
-            <Users className="h-4 w-4 text-cyan-700" aria-hidden="true" />
-            <span>Community-Level Actions</span>
-          </div>
-          <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-slate-700">
-            <li>• Support school no-idling zones and staggered bus/carpool drop-offs.</li>
-            <li>• Share clean-air community rooms (libraries/clinics with HEPA) during severe smog weeks.</li>
-            <li>• Advocate for clean electric heating, paved/damp-swept roads, and zero open waste burning.</li>
-          </ul>
-        </div>
       </div>
     </section>
   );

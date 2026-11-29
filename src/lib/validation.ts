@@ -86,6 +86,14 @@ export const assistantRequestSchema = z.object({
       carbon_monoxide: z.string().max(24),
     }),
     dataGaps: z.array(z.string().max(200)).max(20),
+    weather: z
+      .object({
+        temperatureC: nullableNum,
+        windSpeedKmh: nullableNum,
+        humidityPct: nullableNum,
+      })
+      .nullable()
+      .optional(),
   }),
   history: z
     .array(

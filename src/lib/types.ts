@@ -55,6 +55,12 @@ export interface OutdoorWindowRecommendation {
   cautionLevel: "favorable" | "moderate" | "limit-exposure";
 }
 
+export interface WeatherSnapshot {
+  temperatureC: number | null;
+  windSpeedKmh: number | null;
+  humidityPct: number | null;
+}
+
 export interface AirQualitySummary {
   location: GeoLocation;
   fetchedAt: string; // ISO UTC timestamp when fetched
@@ -69,6 +75,7 @@ export interface AirQualitySummary {
   dailyOverview: DailyOverviewPoint[];
   pollutantUnits: Record<PollutantKey, string>;
   dataGaps: string[];
+  weather?: WeatherSnapshot | null;
 }
 
 export interface IndoorCoachContext {

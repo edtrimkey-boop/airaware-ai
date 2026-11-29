@@ -8,8 +8,6 @@ import {
 } from "./air-quality";
 import type { AssistantRequestPayload } from "./types";
 
-const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-
 export function buildGroundedSystemInstruction(
   payload: Pick<AssistantRequestPayload, "scale" | "location" | "summary">
 ): string {
@@ -51,10 +49,12 @@ export function buildGroundedSystemInstruction(
           pm10: current.pm10,
           ozone: current.ozone,
           nitrogen_dioxide: current.nitrogen_dioxide,
+          sulphur_dioxide: current.sulphur_dioxide,
           carbon_monoxide: current.carbon_monoxide,
           units: summary.pollutantUnits,
         }
       : null,
+    weatherContext: summary.weather ?? null,
     bestOutdoorWindow24h: bestWindow
       ? {
           from: formatHourLabel(bestWindow.startTime),
