@@ -2,6 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { GeminiConfigError, generateGroundedAnswer } from "@/lib/gemini";
 import { assistantRequestSchema } from "@/lib/validation";
 
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const rawKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENAI_API_KEY ||
+    process.env.GEMINI_KEY;
+  const configured = Boolean(rawKey?.trim().replace(/^["']|["']$/g, ""));
+  return NextResponse.json({ configured });
+}
+
 export async function POST(request: NextRequest) {
   let body: unknown;
   try {

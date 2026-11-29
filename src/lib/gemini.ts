@@ -107,10 +107,16 @@ const FALLBACK_FLASH_MODELS = [
 export async function generateGroundedAnswer(
   payload: AssistantRequestPayload
 ): Promise<{ answer: string; model: string }> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const rawKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENAI_API_KEY ||
+    process.env.GEMINI_KEY;
+  const apiKey = rawKey?.trim().replace(/^["']|["']$/g, "");
+
   if (!apiKey) {
     throw new GeminiConfigError(
-      "GEMINI_API_KEY is not configured on the server. Add it to .env.local to enable the AI Assistant."
+      "GEMINI_API_KEY is not detected on the server. If you recently added the environment variable in Vercel Settings, go to the Deployments tab in Vercel, click '...' on your deployment and select 'Redeploy' to apply it."
     );
   }
 

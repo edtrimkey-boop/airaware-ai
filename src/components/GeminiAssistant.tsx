@@ -191,10 +191,22 @@ export function GeminiAssistant({
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+            className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
-            <span>{error}</span>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+              <span className="leading-relaxed font-medium">{error}</span>
+            </div>
+            {error.includes("GEMINI_API_KEY") && (
+              <div className="mt-1 rounded-lg border border-rose-300/80 bg-white/80 p-3 text-[11px] text-slate-700">
+                <p className="font-semibold text-slate-900">How to fix in Vercel:</p>
+                <ol className="mt-1 list-decimal list-inside space-y-1">
+                  <li>In your Vercel Dashboard, go to <strong>Settings &rarr; Environment Variables</strong>.</li>
+                  <li>Confirm the key name is <code className="font-mono font-semibold text-rose-700">GEMINI_API_KEY</code> and that the <strong>Production</strong> environment box is checked.</li>
+                  <li><strong>Crucial step:</strong> Environment variables are only injected into builds. Go to your project&apos;s <strong>Deployments</strong> tab, click the <strong>&hellip;</strong> menu on your current deployment, and click <strong>Redeploy</strong>.</li>
+                </ol>
+              </div>
+            )}
           </div>
         )}
 
