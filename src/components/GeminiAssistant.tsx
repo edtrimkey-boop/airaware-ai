@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUp,
@@ -19,6 +19,7 @@ import type {
   AssistantMessage,
   GeoLocation,
 } from "@/lib/types";
+import { FormattedAssistantText } from "./FormattedAssistantText";
 
 interface GeminiAssistantProps {
   location: GeoLocation;
@@ -28,6 +29,11 @@ interface GeminiAssistantProps {
   onOpenChange: (open: boolean) => void;
 }
 
+type StreamEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; model: string }
+  | { type: "error"; error: string };
+
 const STARTER_QUESTIONS = [
   "Is it safe for children to play outside today?",
   "Best time to open windows for fresh air?",
@@ -36,57 +42,8 @@ const STARTER_QUESTIONS = [
 ];
 
 /**
- * Safely renders inline **bold** segments without using dangerouslySetInnerHTML.
+ * Floating conversational copilot grounded in the active location's Open-Meteo data.
  */
-function renderInlineFormatting(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return (
-        <strong key={i} className="font-semibold text-slate-950">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    return <Fragment key={i}>{part}</Fragment>;
-  });
-}
-
-function FormattedAssistantText({ content }: { content: string }) {
-  const lines = content.split(/\r?\n/);
-
-  return (
-    <div className="space-y-1.5 text-[13px] leading-relaxed text-slate-800">
-      {lines.map((rawLine, idx) => {
-        const line = rawLine.trim();
-        if (!line) {
-          return <div key={idx} className="h-1" />;
-        }
-        if (/^[-*•]\s+/.test(line)) {
-          return (
-            <div key={idx} className="flex items-start gap-2 pl-1">
-              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-700" />
-              <span>{renderInlineFormatting(line.replace(/^[-*•]\s+/, ""))}</span>
-            </div>
-          );
-        }
-        const numMatch = line.match(/^(\d+\.)\s+(.*)$/);
-        if (numMatch) {
-          return (
-            <div key={idx} className="flex items-start gap-2 pl-0.5">
-              <span className="shrink-0 font-mono text-[11px] font-semibold text-cyan-800">
-                {numMatch[1]}
-              </span>
-              <span>{renderInlineFormatting(numMatch[2])}</span>
-            </div>
-          );
-        }
-        return <p key={idx}>{renderInlineFormatting(line)}</p>;
-      })}
-    </div>
-  );
-}
-
 export function GeminiAssistant({
   location,
   summary,
@@ -106,6 +63,7 @@ export function GeminiAssistant({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const scaleMeta = SCALE_METADATA[scale];
 
   useEffect(() => {
@@ -136,6 +94,7 @@ export function GeminiAssistant({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onOpenChange(false);
+        launcherRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -148,16 +107,45 @@ export function GeminiAssistant({
     }
   }, [messages, loading, isOpen]);
 
+  const applyStreamEvent = (event: StreamEvent) => {
+    if (event.type === "delta") {
+      const deltaText = event.text;
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        if (last?.role === "assistant") {
+          const copy = [...prev];
+          copy[copy.length - 1] = {
+            role: "assistant",
+            content: last.content + deltaText,
+          };
+          return copy;
+        }
+        return [...prev, { role: "assistant", content: deltaText }];
+      });
+    } else if (event.type === "done") {
+      setServerConfigured(true);
+      setActiveModel(event.model);
+    } else if (event.type === "error") {
+      setError(event.error);
+    }
+  };
+
+  const processNdjsonLine = (line: string) => {
+    const cleaned = line.trim();
+    if (!cleaned) return;
+    try {
+      applyStreamEvent(JSON.parse(cleaned) as StreamEvent);
+    } catch {
+      // Ignore malformed partial JSON lines
+    }
+  };
+
   const askAssistant = async (questionText: string) => {
     const trimmed = questionText.trim();
     if (!trimmed || !summary || loading) return;
 
     setError(null);
-    const nextHistory: AssistantMessage[] = [
-      ...messages,
-      { role: "user", content: trimmed },
-    ];
-    setMessages(nextHistory);
+    setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
     setInput("");
     setLoading(true);
 
@@ -176,7 +164,6 @@ export function GeminiAssistant({
       });
 
       const contentType = res.headers.get("content-type") ?? "";
-
       if (res.ok && contentType.includes("application/x-ndjson") && res.body) {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -188,44 +175,15 @@ export function GeminiAssistant({
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
-
-          for (const line of lines) {
-            const cleaned = line.trim();
-            if (!cleaned) continue;
-            const event = JSON.parse(cleaned) as
-              | { type: "delta"; text: string }
-              | { type: "done"; model: string }
-              | { type: "error"; error: string };
-
-            if (event.type === "delta") {
-              const deltaText = event.text;
-              setMessages((prev) => {
-                const last = prev[prev.length - 1];
-                if (last?.role === "assistant") {
-                  const copy = [...prev];
-                  copy[copy.length - 1] = {
-                    role: "assistant",
-                    content: last.content + deltaText,
-                  };
-                  return copy;
-                }
-                return [...prev, { role: "assistant", content: deltaText }];
-              });
-            } else if (event.type === "done") {
-              setServerConfigured(true);
-              setActiveModel(event.model);
-            } else if (event.type === "error") {
-              setError(event.error);
-            }
-          }
+          for (const line of lines) processNdjsonLine(line);
         }
+        processNdjsonLine(buffer);
       } else {
         const data = (await res.json()) as {
           answer?: string;
           model?: string;
           error?: string;
         };
-
         if (!res.ok || !data.answer) {
           setError(data.error ?? "Assistant request failed.");
         } else {
@@ -244,14 +202,13 @@ export function GeminiAssistant({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void askAssistant(input);
+  const closeDialog = () => {
+    onOpenChange(false);
+    launcherRef.current?.focus();
   };
 
   return (
     <div className="fixed bottom-20 right-4 z-50 flex flex-col items-end md:bottom-6 md:right-6">
-      {/* Floating Dialog Panel */}
       {isOpen && (
         <section
           role="dialog"
@@ -263,7 +220,6 @@ export function GeminiAssistant({
               : "h-[min(74vh,560px)] w-[calc(100vw-2rem)] sm:w-[410px]"
           }`}
         >
-          {/* Compact Navy Header */}
           <div className="shrink-0 border-b border-slate-800 bg-[#071426] px-4 py-3 text-white">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -314,7 +270,7 @@ export function GeminiAssistant({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenChange(false)}
+                  onClick={closeDialog}
                   aria-label="Close assistant"
                   title="Close (Esc)"
                   className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
@@ -336,7 +292,6 @@ export function GeminiAssistant({
             </div>
           )}
 
-          {/* Scrollable Conversation Area */}
           <div
             ref={scrollRef}
             aria-live="polite"
@@ -423,9 +378,14 @@ export function GeminiAssistant({
             </div>
           )}
 
-          {/* Input + Disclaimer Footer */}
           <div className="shrink-0 space-y-2 border-t border-slate-200 bg-white p-3">
-            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void askAssistant(input);
+              }}
+              className="flex items-center gap-2"
+            >
               <label htmlFor="floating-assistant-input" className="sr-only">
                 Ask AirAware Assistant
               </label>
@@ -467,8 +427,8 @@ export function GeminiAssistant({
         </section>
       )}
 
-      {/* Floating Launcher Pill */}
       <button
+        ref={launcherRef}
         type="button"
         aria-expanded={isOpen}
         aria-label={

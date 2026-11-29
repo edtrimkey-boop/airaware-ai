@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   GeminiConfigError,
   generateGroundedAnswer,
+  isGeminiConfigured,
   streamGroundedAnswer,
 } from "@/lib/gemini";
 import { assistantRequestSchema } from "@/lib/validation";
@@ -57,14 +58,11 @@ function classifyAssistantError(error: unknown): {
   };
 }
 
+/**
+ * Lightweight health check indicating whether a server-side Gemini key is present.
+ */
 export async function GET() {
-  const rawKey =
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GOOGLE_GENAI_API_KEY ||
-    process.env.GEMINI_KEY;
-  const configured = Boolean(rawKey?.trim().replace(/^["']|["']$/g, ""));
-  return NextResponse.json({ configured });
+  return NextResponse.json({ configured: isGeminiConfigured() });
 }
 
 export async function POST(request: NextRequest) {

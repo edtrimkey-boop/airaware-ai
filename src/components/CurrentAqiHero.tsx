@@ -355,7 +355,7 @@ export function CurrentAqiHero({
                 <a
                   href="https://open-meteo.com/en/docs/air-quality-api"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="text-cyan-300 underline decoration-cyan-500/40 hover:text-cyan-200"
                 >
                   Open-Meteo Air Quality &amp; Weather APIs

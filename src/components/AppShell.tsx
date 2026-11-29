@@ -167,7 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <a
                 href="https://open-meteo.com/en/docs/air-quality-api"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-slate-300 underline decoration-slate-600 hover:text-cyan-300"
               >
                 Open-Meteo

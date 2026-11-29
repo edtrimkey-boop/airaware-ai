@@ -89,6 +89,106 @@ function average(nums: number[]): number | null {
   return Math.round((sum / nums.length) * 10) / 10;
 }
 
+const GAP_FIELD_LABELS: ReadonlyArray<{
+  key: keyof Pick<
+    HourlyAirPoint,
+    | "usAqi"
+    | "europeanAqi"
+    | "pm2_5"
+    | "pm10"
+    | "ozone"
+    | "nitrogen_dioxide"
+    | "sulphur_dioxide"
+    | "carbon_monoxide"
+  >;
+  message: string;
+}> = [
+  { key: "usAqi", message: "US AQI index unavailable for current hour." },
+  {
+    key: "europeanAqi",
+    message: "European AQI index unavailable for current hour.",
+  },
+  { key: "pm2_5", message: "PM2.5 reading unavailable." },
+  { key: "pm10", message: "PM10 reading unavailable." },
+  { key: "ozone", message: "Ozone (O3) reading unavailable." },
+  {
+    key: "nitrogen_dioxide",
+    message: "Nitrogen Dioxide (NO2) reading unavailable.",
+  },
+  {
+    key: "sulphur_dioxide",
+    message: "Sulphur Dioxide (SO2) reading unavailable.",
+  },
+  { key: "carbon_monoxide", message: "Carbon Monoxide (CO) reading unavailable." },
+];
+
+function collectDataGaps(current: HourlyAirPoint | null): string[] {
+  if (!current) {
+    return ["Current-hour forecast reading is unavailable from Open-Meteo."];
+  }
+  return GAP_FIELD_LABELS.filter(({ key }) => current[key] === null).map(
+    ({ message }) => message
+  );
+}
+
+function buildDailyOverview(
+  allPoints: HourlyAirPoint[],
+  startDay?: string
+): DailyOverviewPoint[] {
+  const byDay = new Map<string, HourlyAirPoint[]>();
+  for (const pt of allPoints) {
+    const day = pt.time.slice(0, 10);
+    if (startDay && day < startDay) continue;
+    const list = byDay.get(day) ?? [];
+    list.push(pt);
+    byDay.set(day, list);
+  }
+
+  return Array.from(byDay.entries())
+    .slice(0, 5)
+    .map(([date, pts]) => {
+      const usVals = pts
+        .map((p) => p.usAqi)
+        .filter((v): v is number => v !== null);
+      const euVals = pts
+        .map((p) => p.europeanAqi)
+        .filter((v): v is number => v !== null);
+      const pm25Vals = pts
+        .map((p) => p.pm2_5)
+        .filter((v): v is number => v !== null);
+
+      const usMax = usVals.length ? Math.max(...usVals) : null;
+      const band = classifyAqi(usMax, "us_aqi");
+
+      return {
+        date,
+        label: formatDayLabel(date),
+        usAqiMin: usVals.length ? Math.min(...usVals) : null,
+        usAqiMax: usMax,
+        usAqiAvg: average(usVals),
+        europeanAqiMin: euVals.length ? Math.min(...euVals) : null,
+        europeanAqiMax: euVals.length ? Math.max(...euVals) : null,
+        europeanAqiAvg: average(euVals),
+        pm25Max: pm25Vals.length ? Math.max(...pm25Vals) : null,
+        pm25Avg: average(pm25Vals),
+        dominantBandLabel: band?.shortLabel ?? "Unavailable",
+      };
+    });
+}
+
+function getCamsResolutionNote(latitude: number, longitude: number): string {
+  const inEuropeCams =
+    latitude >= 25 && latitude <= 72 && longitude >= -25 && longitude <= 45;
+
+  return inEuropeCams
+    ? "Modeled hourly forecast from Copernicus Atmosphere Monitoring Service (CAMS European ~11 km grid). Regional model values may differ from roadside ground sensors."
+    : "Modeled forecast from Copernicus Atmosphere Monitoring Service (CAMS Global ~45 km grid, 3-hourly model interpolated to hourly). Regional model values may differ from local ground stations.";
+}
+
+/**
+ * Normalizes an Open-Meteo Air Quality API response into our typed AirQualitySummary
+ * without fabricating or interpolating missing sensor values.
+ */
 export function mapOpenMeteoAirQuality(
   raw: OpenMeteoAirQualityResponse,
   location: GeoLocation,
@@ -115,43 +215,8 @@ export function mapOpenMeteoAirQuality(
   const hourlyNext24 =
     currentIndex >= 0 ? allPoints.slice(currentIndex, currentIndex + 24) : [];
 
-  // Aggregate daily overview up to 5 days from current day forward
   const startDay = current?.time.slice(0, 10) ?? allPoints[0]?.time.slice(0, 10);
-  const byDay = new Map<string, HourlyAirPoint[]>();
-  for (const pt of allPoints) {
-    const day = pt.time.slice(0, 10);
-    if (startDay && day < startDay) continue;
-    const list = byDay.get(day) ?? [];
-    list.push(pt);
-    byDay.set(day, list);
-  }
-
-  const dailyOverview: DailyOverviewPoint[] = Array.from(byDay.entries())
-    .slice(0, 5)
-    .map(([date, pts]) => {
-      const usVals = pts.map((p) => p.usAqi).filter((v): v is number => v !== null);
-      const euVals = pts
-        .map((p) => p.europeanAqi)
-        .filter((v): v is number => v !== null);
-      const pm25Vals = pts.map((p) => p.pm2_5).filter((v): v is number => v !== null);
-
-      const usMax = usVals.length ? Math.max(...usVals) : null;
-      const band = classifyAqi(usMax, "us_aqi");
-
-      return {
-        date,
-        label: formatDayLabel(date),
-        usAqiMin: usVals.length ? Math.min(...usVals) : null,
-        usAqiMax: usMax,
-        usAqiAvg: average(usVals),
-        europeanAqiMin: euVals.length ? Math.min(...euVals) : null,
-        europeanAqiMax: euVals.length ? Math.max(...euVals) : null,
-        europeanAqiAvg: average(euVals),
-        pm25Max: pm25Vals.length ? Math.max(...pm25Vals) : null,
-        pm25Avg: average(pm25Vals),
-        dominantBandLabel: band?.shortLabel ?? "Unavailable",
-      };
-    });
+  const dailyOverview = buildDailyOverview(allPoints, startDay);
 
   const units = raw.hourly_units ?? {};
   const pollutantUnits: Record<PollutantKey, string> = {
@@ -163,34 +228,11 @@ export function mapOpenMeteoAirQuality(
     carbon_monoxide: units.carbon_monoxide ?? "μg/m³",
   };
 
-  const dataGaps: string[] = [];
-  if (!current) {
-    dataGaps.push("Current-hour forecast reading is unavailable from Open-Meteo.");
-  } else {
-    if (current.usAqi === null) dataGaps.push("US AQI index unavailable for current hour.");
-    if (current.europeanAqi === null)
-      dataGaps.push("European AQI index unavailable for current hour.");
-    if (current.pm2_5 === null) dataGaps.push("PM2.5 reading unavailable.");
-    if (current.pm10 === null) dataGaps.push("PM10 reading unavailable.");
-    if (current.ozone === null) dataGaps.push("Ozone (O3) reading unavailable.");
-    if (current.nitrogen_dioxide === null)
-      dataGaps.push("Nitrogen Dioxide (NO2) reading unavailable.");
-    if (current.sulphur_dioxide === null)
-      dataGaps.push("Sulphur Dioxide (SO2) reading unavailable.");
-    if (current.carbon_monoxide === null)
-      dataGaps.push("Carbon Monoxide (CO) reading unavailable.");
-  }
-
-  // Approximate CAMS European grid coverage: 25N-72N, 25W-45E
-  const inEuropeCams =
-    location.latitude >= 25 &&
-    location.latitude <= 72 &&
-    location.longitude >= -25 &&
-    location.longitude <= 45;
-
-  const modelResolutionNote = inEuropeCams
-    ? "Modeled hourly forecast from Copernicus Atmosphere Monitoring Service (CAMS European ~11 km grid). Regional model values may differ from roadside ground sensors."
-    : "Modeled forecast from Copernicus Atmosphere Monitoring Service (CAMS Global ~45 km grid, 3-hourly model interpolated to hourly). Regional model values may differ from local ground stations.";
+  const dataGaps = collectDataGaps(current);
+  const modelResolutionNote = getCamsResolutionNote(
+    location.latitude,
+    location.longitude
+  );
 
   return {
     location: {

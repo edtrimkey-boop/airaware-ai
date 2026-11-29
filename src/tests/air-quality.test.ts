@@ -2,7 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   findBestOutdoorWindow,
+  findClosestCurrentIndex,
   findPeakSmogHour,
+  formatHourLabel,
   mapOpenMeteoAirQuality,
   type OpenMeteoAirQualityResponse,
 } from "../lib/air-quality";
@@ -123,5 +125,30 @@ describe("mapOpenMeteoAirQuality", () => {
 
     const peak = findPeakSmogHour(summary.hourlyNext24, "us_aqi");
     assert.equal(peak?.usAqi, 210);
+  });
+
+  it("handles formatting, empty arrays, and severe limit-exposure windows", () => {
+    assert.equal(formatHourLabel("2026-11-28T00:00"), "12:00 AM");
+    assert.equal(formatHourLabel("2026-11-28T12:00"), "12:00 PM");
+    assert.equal(formatHourLabel("2026-11-28T18:00"), "6:00 PM");
+
+    assert.equal(findClosestCurrentIndex([], Date.now(), 0), -1);
+    assert.equal(findBestOutdoorWindow([], "us_aqi"), null);
+
+    const severe = mapOpenMeteoAirQuality(
+      {
+        latitude: 31.55,
+        longitude: 74.34,
+        hourly: {
+          time: ["2026-11-28T10:00", "2026-11-28T11:00"],
+          us_aqi: [240, 260],
+          european_aqi: [95, 105],
+        },
+      },
+      SAMPLE_LOCATION,
+      Date.UTC(2026, 10, 28, 10, 0, 0)
+    );
+    const windowRec = findBestOutdoorWindow(severe.hourlyNext24, "us_aqi");
+    assert.equal(windowRec?.cautionLevel, "limit-exposure");
   });
 });

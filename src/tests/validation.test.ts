@@ -1,7 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mapOpenMeteoAirQuality } from "../lib/air-quality";
-import { buildGroundedSystemInstruction } from "../lib/gemini";
+import {
+  buildGroundedSystemInstruction,
+  isGeminiConfigured,
+} from "../lib/gemini";
 import {
   assistantRequestSchema,
   coordinatesQuerySchema,
@@ -75,6 +78,10 @@ describe("API validation schemas", () => {
     const badPayload = { ...payload, question: "a" };
     assert.equal(assistantRequestSchema.safeParse(badPayload).success, false);
 
+    const oversizedPayload = { ...payload, question: "x".repeat(801) };
+    assert.equal(assistantRequestSchema.safeParse(oversizedPayload).success, false);
+
+    summary.weather = { temperatureC: 18.5, windSpeedKmh: 5.2, humidityPct: 68 };
     const systemPrompt = buildGroundedSystemInstruction(payload);
     assert.ok(systemPrompt.includes("European AQI"));
     assert.ok(
@@ -83,5 +90,29 @@ describe("API validation schemas", () => {
     assert.ok(
       systemPrompt.includes("Carbon Monoxide (CO) reading unavailable.")
     );
+    assert.ok(systemPrompt.includes("18.5"));
+    assert.ok(systemPrompt.includes("12:00|aqi=48"));
+  });
+
+  it("detects Gemini API key aliases and ignores blank values", () => {
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevGoogle = process.env.GOOGLE_API_KEY;
+    try {
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.GOOGLE_API_KEY;
+      assert.equal(isGeminiConfigured(), false);
+
+      process.env.GEMINI_API_KEY = '  "test-key-123"  ';
+      assert.equal(isGeminiConfigured(), true);
+
+      delete process.env.GEMINI_API_KEY;
+      process.env.GOOGLE_API_KEY = "alt-key-456";
+      assert.equal(isGeminiConfigured(), true);
+    } finally {
+      if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevGemini;
+      if (prevGoogle === undefined) delete process.env.GOOGLE_API_KEY;
+      else process.env.GOOGLE_API_KEY = prevGoogle;
+    }
   });
 });

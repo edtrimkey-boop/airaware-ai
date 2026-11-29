@@ -109,14 +109,25 @@ export function buildGroundedSystemInstruction(
   ].join("\n");
 }
 
-function resolveApiKey(): string {
+function readRawApiKey(): string | undefined {
   const rawKey =
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
     process.env.GOOGLE_GENAI_API_KEY ||
     process.env.GEMINI_KEY;
-  const apiKey = rawKey?.trim().replace(/^["']|["']$/g, "");
+  const cleaned = rawKey?.trim().replace(/^["']|["']$/g, "");
+  return cleaned || undefined;
+}
 
+/**
+ * Returns true when a server-side Gemini API key is configured.
+ */
+export function isGeminiConfigured(): boolean {
+  return Boolean(readRawApiKey());
+}
+
+function resolveApiKey(): string {
+  const apiKey = readRawApiKey();
   if (!apiKey) {
     throw new GeminiConfigError(
       "GEMINI_API_KEY is not detected on the server. If you recently added the environment variable in Vercel Settings, go to the Deployments tab in Vercel, click '...' on your deployment and select 'Redeploy' to apply it."
